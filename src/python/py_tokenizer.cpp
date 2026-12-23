@@ -348,8 +348,24 @@ void init_tokenizer(py::module_& m) {
              R"(Returns the vocabulary as a Python dictionary with bytes keys and integer values. 
              Bytes are used for keys because not all vocabulary entries might be valid UTF-8 strings.)"
         )
-        .def("get_vocab_vector", &Tokenizer::get_vocab_vector, 
-             R"(Returns the vocabulary as list of strings, where position of a string represents token ID.)"
+        .def("get_vocab_vector",
+            [](Tokenizer& tok) {
+                const auto& vocab_vector = tok.get_vocab_vector();
+                py::list result(vocab_vector.size());
+                for (size_t i = 0; i < vocab_vector.size(); ++i) {
+                    // Entries that are not valid UTF-8 (e.g. a single byte of a multi-byte character)
+                    // are kept as lone surrogates instead of raising UnicodeDecodeError.
+                    PyObject* str = PyUnicode_DecodeUTF8(vocab_vector[i].data(), vocab_vector[i].size(), "surrogateescape");
+                    if (!str) {
+                        throw py::error_already_set();
+                    }
+                    PyList_SET_ITEM(result.ptr(), i, str);
+                }
+                return result;
+            },
+             R"(Returns the vocabulary as list of strings, where position of a string represents token ID.
+             Entries that are not valid UTF-8 are decoded with the 'surrogateescape' error handler, so
+             entry.encode('utf-8', 'surrogateescape') restores the original bytes.)"
         )
         .def("supports_paired_input", &Tokenizer::supports_paired_input, 
              R"(Returns true if the tokenizer supports paired input, false otherwise.)"

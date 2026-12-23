@@ -131,6 +131,19 @@ def ov_hf_tokenizers(request):
 
 
 @pytest.mark.parametrize("ov_hf_tokenizers", get_models_list(), indirect=True)
+def test_get_vocab_vector_with_non_utf8_tokens(ov_hf_tokenizers):
+    ov_tokenizer, _ = ov_hf_tokenizers
+
+    vocab = ov_tokenizer.get_vocab()
+    vocab_vector = ov_tokenizer.get_vocab_vector()
+
+    assert all(isinstance(token, str) for token in vocab_vector)
+    # Bytes of non-UTF-8 entries are restored with the 'surrogateescape' handler.
+    for token in vocab_vector:
+        assert token.encode("utf-8", "surrogateescape") in vocab
+
+
+@pytest.mark.parametrize("ov_hf_tokenizers", get_models_list(), indirect=True)
 @pytest.mark.parametrize("prompt", prompts)
 def test_encode(ov_hf_tokenizers, prompt):
     ov_tokenizer, hf_tokenizer = ov_hf_tokenizers
